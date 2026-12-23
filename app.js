@@ -7,6 +7,8 @@ const CUSTOM_KEY = 'birds.custom.v1';       // { next, items: [{ id, name, added
 const COLLAPSED_KEY = 'birds.collapsed.v1'; // { groupKey: true }
 const EXPORT_KEY = 'birds.export.v1';       // { at: ISO, total, fileName }
 
+const LOC_KEY = 'birds.loc.v1';               // { speciesId | familyKey | ownId: { lat, lon, x, y } }
+
 const load = (key) => {
   try { return JSON.parse(localStorage.getItem(key)) || {}; } catch (e) { return {}; }
 };
@@ -18,6 +20,7 @@ const seen = load(SEEN_KEY);
 const families = load(FAMILIES_KEY);
 for (const k of Object.keys(families)) if (!k.startsWith('m:')) delete families[k];
 const collapsed = load(COLLAPSED_KEY);
+const locs = load(LOC_KEY);
 const custom = load(CUSTOM_KEY);   // species the teams typed in themselves
 if (!Array.isArray(custom.items)) custom.items = [];
 if (!custom.next) custom.next = 1 + custom.items.length;
@@ -66,6 +69,53 @@ function toast(message, onUndo) {
   toastTimer = setTimeout(hideToast, onUndo ? 7000 : 2800);
 }
 
+// Pin next to the tick mark: orange "?" = no location yet, green = location saved.
+const PIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s-7.5-7.2-7.5-12.5a7.5 7.5 0 0 1 15 0C19.5 14.800 12 22 12 22z"/><text x="12" y="13.5">?</text><circle cx="12" cy="9.5" r="2.8"/></svg>';
+function paintPin(b, key) {
+  b.classList.toggle('has-loc', !!locs[key]);
+  b.setAttribute('aria-label', locs[key] ? 'Vieta pažymėta. Keisti' : 'Vieta nepažymėta. Pažymėti žemėlapyje');
+}
+function makePin(key, title) {
+  const b = el('button', 'pin');
+  b.type = 'button';
+  b.innerHTML = PIN_SVG;
+  paintPin(b, key);
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    hideToast();
+    MapPicker.open({ title, point: locs[key], save: (spot) => {
+      locs[key] = spot;
+      save(LOC_KEY, locs);
+      document.querySelectorAll('.pin').forEach((p) => { if (p.dataset.key === key) paintPin(p, key); });
+      renderExportInfo();
+      toast(`Vieta išsaugota: ${title}`);
+    } });
+  });
+  b.dataset.key = key;
+  return b;
+}
+// Unticking forgets the location; the returned function puts it back (for "Atšaukti").
+function dropLoc(key) {
+  const was = locs[key];
+  delete locs[key];
+  save(LOC_KEY, locs);
+  return () => {
+    if (was) { locs[key] = was; save(LOC_KEY, locs); }
+    document.querySelectorAll('.pin').forEach((p) => { if (p.dataset.key === key) paintPin(p, key); });
+  };
+}
+
+// A tappable row that may hold the pin button (a <button> cannot contain another).
+function makeRow(className) {
+  const b = el('div', className);
+  b.tabIndex = 0;
+  b.setAttribute('role', 'button');
+  b.addEventListener('keydown', (e) => {
+    if (e.target === b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); b.click(); }
+  });
+  return b;
+}
+
 function makeGroup(kind, key, label) {
   const wrap = el('section', `group ${kind}`);
   const head = el('div', 'group-head');
@@ -99,9 +149,10 @@ function makeFamilyCheck(f, famKey, frows) {
   b.prepend(el('span', 'fam-caption', 'Visa šeima'));
   b.setAttribute('aria-label', `Pažymėti visą šeimą: ${f.wrap.querySelector('.group-title').textContent}`);
   // Row shown only in the "checked only" view so a ticked Šeima appears there too.
-  const row = el('button', 'fam-row');
-  row.type = 'button';
-  row.append(el('span', 'names', f.wrap.querySelector('.group-title').textContent), el('span', 'check'));
+  const famName = f.wrap.querySelector('.group-title').textContent;
+  const row = makeRow('fam-row');
+  const headPin = makePin(famKey, `Šeima ${famName}`);
+  row.append(el('span', 'names', famName), makePin(famKey, `Šeima ${famName}`), el('span', 'check'));
   row.addEventListener('click', () => b.click());
   f.body.prepend(row);
   const render = () => {
@@ -117,8 +168,10 @@ function makeFamilyCheck(f, famKey, frows) {
     if (families[famKey]) {
       const was = families[famKey];
       delete families[famKey];
+      const restore = dropLoc(famKey);
       toast(`Pašalinta šeima: ${f.wrap.querySelector('.group-title').textContent}`, () => {
         families[famKey] = was;
+        restore();
         save(FAMILIES_KEY, families);
         render();
         updateCount();
@@ -134,15 +187,14 @@ function makeFamilyCheck(f, famKey, frows) {
     updateCount();
   });
   render();
-  f.head.append(b);
+  f.head.append(headPin, b);
 }
 
 function makeSpecies(sp, famKey) {
-  const b = el('button', 'species');
-  b.type = 'button';
+  const b = makeRow('species');
   const names = el('span', 'names');
   names.append(el('span', 'lt', sp.lt), el('span', 'la', sp.la));
-  b.append(names, el('span', 'check'));
+  b.append(names, makePin(sp.id, sp.lt), el('span', 'check'));
   b.classList.toggle('seen', !!seen[sp.id]);
   b.setAttribute('aria-pressed', String(!!seen[sp.id]));
   b.addEventListener('click', () => {
@@ -154,8 +206,10 @@ function makeSpecies(sp, famKey) {
     if (seen[sp.id]) {
       const was = seen[sp.id];
       delete seen[sp.id];
+      const restore = dropLoc(sp.id);
       toast(`Pašalinta: ${sp.lt}`, () => {
         seen[sp.id] = was;
+        restore();
         save(SEEN_KEY, seen);
         b.classList.add('seen');
         b.setAttribute('aria-pressed', 'true');
@@ -302,23 +356,24 @@ const customNameEl = document.getElementById('customName');
 
 function renderCustom() {
   customListEl.replaceChildren(...custom.items.map((item) => {
-    const b = el('button', 'species seen custom');
-    b.type = 'button';
+    const b = makeRow('species seen custom');
     const names = el('span', 'names');
     const lt = el('span', 'lt', item.name);
     lt.append(el('span', 'tag', 'Pridėta'));
     names.append(lt);
-    b.append(names, el('span', 'check'));
+    b.append(names, makePin(item.id, item.name), el('span', 'check'));
     b.addEventListener('click', () => {
       hideToast();
       const idx = custom.items.indexOf(item);
       if (idx < 0) return;
       custom.items.splice(idx, 1);
       save(CUSTOM_KEY, custom);
+      const restore = dropLoc(item.id);
       renderCustom();
       updateCount();
       toast(`Pašalinta: ${item.name}`, () => {
         custom.items.splice(Math.min(idx, custom.items.length), 0, item);
+        restore();
         save(CUSTOM_KEY, custom);
         renderCustom();
         updateCount();
@@ -369,6 +424,7 @@ function buildExport(team, now) {
   const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
   const nSeen = Object.keys(seen).length;
   const nFam = Object.keys(families).length;
+  const where = (key) => (locs[key] ? ` – X ${locs[key].x}, Y ${locs[key].y}` : ' – vieta nepažymėta');
   const items = [...custom.items].sort((a, b) => a.addedAt.localeCompare(b.addedAt));
   const nCus = items.length;
   const total = nSeen + nFam + nCus;
@@ -379,7 +435,7 @@ function buildExport(team, now) {
   lines.push(`Komanda: ${team}`, `Data: ${stamp}`, `Iš viso: ${total} ${speciesWord(total).toLowerCase()}${detail}`, '');
   if (nCus) {
     lines.push('PRIDĖTOS RŪŠYS (komandos įrašytos)');
-    for (const it of items) lines.push(`  ${it.id}. ${it.name} – pridėta komandos`);
+    for (const it of items) lines.push(`  ${it.id}. ${it.name} – pridėta komandos${where(it.id)}`);
     lines.push('');
   }
 
@@ -397,13 +453,13 @@ function buildExport(team, now) {
         if (blk.title && !titled) { lines.push(blk.title, ''); titled = true; }
         if (!orderLine) { lines.push(order.name); orderLine = true; }
         if (famOn) {
-          jsonFamilies.push({ key: famKey, seenAt: families[famKey] });
-          lines.push(`  ${fam.name} – pažymėta visa šeima`);
+          jsonFamilies.push({ key: famKey, seenAt: families[famKey], ...locs[famKey] });
+          lines.push(`  ${fam.name} – pažymėta visa šeima${where(famKey)}`);
         } else {
           lines.push(`  ${fam.name}`);
           for (const sp of sps) {
-            jsonSpecies.push({ id: sp.id, seenAt: seen[sp.id] });
-            lines.push(`    ${sp.id}. ${sp.lt} (${sp.la})`);
+            jsonSpecies.push({ id: sp.id, seenAt: seen[sp.id], ...locs[sp.id] });
+            lines.push(`    ${sp.id}. ${sp.lt} (${sp.la})${where(sp.id)}`);
           }
         }
       }
@@ -411,7 +467,7 @@ function buildExport(team, now) {
     }
   }
   const json = { version: 1, teamName: team, exportedAt: now.toISOString(), species: jsonSpecies, families: jsonFamilies,
-    custom: items.map((it) => ({ id: it.id, name: it.name, seenAt: it.addedAt })) };
+    custom: items.map((it) => ({ id: it.id, name: it.name, seenAt: it.addedAt, ...locs[it.id] })) };
   return { json, text: lines.join('\r\n') };
 }
 
@@ -444,22 +500,28 @@ function download({ blob, fileName }) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
+const checkedKeys = () => [...Object.keys(seen), ...Object.keys(families), ...custom.items.map((i) => i.id)];
+const locSignature = () => checkedKeys().map((k) => (locs[k] ? `${k}:${locs[k].x},${locs[k].y}` : k)).sort().join(';');
+
 const exportInfoEl = document.getElementById('exportInfo');
 function renderExportInfo() {
   const last = load(EXPORT_KEY);
   if (!last.at) { exportInfoEl.textContent = 'Failas dar neatsisiųstas.'; return; }
   const d = new Date(last.at);
-  const stale = checkedTotal() !== last.total;
+  const stale = checkedTotal() !== last.total || last.sig !== locSignature();
   exportInfoEl.textContent = `Atsisiųsta ${pad(d.getHours())}:${pad(d.getMinutes())} (${last.total} ${speciesWord(last.total).toLowerCase()})`
     + (stale ? ' – po to sąrašas keitėsi, atsisiųskite iš naujo.' : `. Failas „${last.fileName}“ yra telefono Atsisiuntimuose – nusiųskite jį organizatoriui.`);
   exportInfoEl.classList.toggle('stale', stale);
 }
 
 document.getElementById('downloadBtn').addEventListener('click', () => {
+  const missing = checkedKeys().filter((k) => !locs[k]).length;
+  if (safeName(teamEl.value) && missing
+    && !window.confirm(`Be pažymėtos vietos: ${missing}. Ar vis tiek atsisiųsti?`)) return;
   const file = makeExportFile();
   if (!file) return;
   download(file);
-  save(EXPORT_KEY, { at: new Date().toISOString(), total: checkedTotal(), fileName: file.fileName });
+  save(EXPORT_KEY, { at: new Date().toISOString(), total: checkedTotal(), fileName: file.fileName, sig: locSignature() });
   renderExportInfo();
   toast(`Failas išsaugotas: ${file.fileName}. Dabar nusiųskite jį organizatoriui.`);
 });

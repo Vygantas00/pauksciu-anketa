@@ -436,3 +436,34 @@ main { padding-bottom: 60px; }
 
 /* Review mode has a tall header (name, download, add-species): let it scroll away so the list gets the screen */
 .checked-mode .top { position: static; }
+
+/* Location pin next to the tick mark (only on ticked rows) */
+div.species, div.fam-row { cursor: pointer; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+.pin { display: none; flex: none; width: 44px; height: 44px; margin: -10px 4px -10px auto; padding: 8px; border: 0; background: none; cursor: pointer; }
+.pin svg { display: block; width: 28px; height: 28px; overflow: visible; }
+.pin path { fill: #fff3e0; stroke: #d2691e; stroke-width: 2; }
+.pin text { font: 700 11px var(--sans); fill: #b4530a; text-anchor: middle; }
+.pin circle { display: none; fill: #fff; }
+.pin.has-loc path { fill: var(--accent); stroke: var(--accent); }
+.pin.has-loc text { display: none; }
+.pin.has-loc circle { display: block; }
+.species.seen .pin, .fam-row.seen .pin, .family.ticked > .group-head .pin { display: block; }
+
+/* Full-screen map */
+body.map-open { overflow: hidden; }
+#mapBox { position: fixed; inset: 0; z-index: 100; background: #f4f0e4; font: 15px/1.35 var(--sans); color: var(--ink); }
+#mapBox[hidden] { display: none; }
+#mapBox canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#mapBox button { font: 600 15px var(--sans); color: var(--ink); background: #fffdf6; border: 2px solid #222; border-radius: 10px; min-height: 44px; min-width: 46px; padding: 8px 14px; cursor: pointer; }
+.map-head { position: absolute; top: env(safe-area-inset-top); left: 0; right: 0; display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: #fffdf6; border-bottom: 2px solid #222; }
+#mapTitle { flex: 1; font: 500 18px var(--serif); }
+.map-side { position: absolute; right: 10px; bottom: 216px; display: flex; flex-direction: column; gap: 8px; }
+#mapMe { position: absolute; right: 10px; bottom: 162px; }
+.map-panel { position: absolute; left: 0; right: 0; bottom: 0; min-height: 150px; padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); background: #fffdf6; border-top: 2px solid #222; }
+#mapXy { font-weight: 700; }
+#mapWarn { color: #a3300f; font-weight: 600; min-height: 2.7em; }
+#mapRow { display: flex; gap: 10px; }
+#mapBox #mapRow button { flex: 1; }
+#mapBox #mapOk { flex: 2; background: #2e7d32; color: #fff; }
+#mapBox #mapOk:disabled { opacity: .4; }
+.map-credit { position: absolute; left: 6px; top: calc(66px + env(safe-area-inset-top)); font-size: 11px; background: #fffdf6cc; padding: 2px 6px; border-radius: 5px; }

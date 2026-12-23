@@ -1,13 +1,15 @@
 'use strict';
 
 // Bump CACHE when any app file changes so phones pick up the new version.
-const CACHE = 'birds-v14';
+const CACHE = 'birds-v16';
 const FILES = [
   './',
   'index.html',
   'styles.css',
   'app.js',
   'zip.js',
+  'map.js',
+  'data/map.json',
   'manifest.webmanifest',
   'data/species.json',
   'icons/icon-192.png',
