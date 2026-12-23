@@ -1,13 +1,12 @@
 'use strict';
 
 const SEEN_KEY = 'birds.seen.v1';      // { speciesId: ISO timestamp }
-const FAMILIES_KEY = 'birds.families.v1'; // { familyKey: ISO timestamp }
 const TEAM_KEY = 'birds.team.v1';           // { name }
 const CUSTOM_KEY = 'birds.custom.v1';       // { next, items: [{ id, name, addedAt }] }
 const COLLAPSED_KEY = 'birds.collapsed.v1'; // { groupKey: true }
 const EXPORT_KEY = 'birds.export.v1';       // { at: ISO, total, fileName }
 
-const LOC_KEY = 'birds.loc.v1';               // { speciesId | familyKey | ownId: { lat, lon, x, y } }
+const LOC_KEY = 'birds.loc.v1';               // { speciesId | ownGenusId: { lat, lon, x, y } }
 
 const load = (key) => {
   try { return JSON.parse(localStorage.getItem(key)) || {}; } catch (e) { return {}; }
@@ -17,11 +16,9 @@ const save = (key, value) => {
 };
 
 const seen = load(SEEN_KEY);
-const families = load(FAMILIES_KEY);
-for (const k of Object.keys(families)) if (!k.startsWith('m:')) delete families[k];
 const collapsed = load(COLLAPSED_KEY);
 const locs = load(LOC_KEY);
-const custom = load(CUSTOM_KEY);   // species the teams typed in themselves
+const custom = load(CUSTOM_KEY);   // genera the teams typed in themselves
 if (!Array.isArray(custom.items)) custom.items = [];
 if (!custom.next) custom.next = 1 + custom.items.length;
 
@@ -141,56 +138,7 @@ function applyCollapse(wrap) {
   wrap.querySelector(':scope > .group-head > .head-main').setAttribute('aria-expanded', String(open));
 }
 
-// A ticked Šeima counts as one and locks the species inside it (and vice versa).
-function makeFamilyCheck(f, famKey, frows) {
-  const b = el('button', 'fam-check');
-  b.type = 'button';
-  b.append(el('span', 'check'));
-  b.prepend(el('span', 'fam-caption', famKey.includes(' – ') ? 'Visa grupė' : 'Visa šeima'));
-  b.setAttribute('aria-label', `Pažymėti visą šeimą: ${f.wrap.querySelector('.group-title').textContent}`);
-  // Row shown only in the "checked only" view so a ticked Šeima appears there too.
-  const famName = f.wrap.querySelector('.group-title').textContent;
-  const row = makeRow('fam-row');
-  const headPin = makePin(famKey, `Šeima ${famName}`);
-  row.append(el('span', 'names', famName), makePin(famKey, `Šeima ${famName}`), el('span', 'check'));
-  row.addEventListener('click', () => b.click());
-  f.body.prepend(row);
-  const render = () => {
-    const on = !!families[famKey];
-    b.classList.toggle('seen', on);
-    b.setAttribute('aria-pressed', String(on));
-    row.classList.toggle('seen', on);
-    f.wrap.classList.toggle('ticked', on);
-    frows.forEach((r) => r.classList.toggle('locked', on));
-  };
-  b.addEventListener('click', () => {
-    hideToast();
-    if (families[famKey]) {
-      const was = families[famKey];
-      delete families[famKey];
-      const restore = dropLoc(famKey);
-      toast(`Pašalinta šeima: ${f.wrap.querySelector('.group-title').textContent}`, () => {
-        families[famKey] = was;
-        restore();
-        save(FAMILIES_KEY, families);
-        render();
-        updateCount();
-      });
-    } else if (frows.some((r) => r.classList.contains('seen'))) {
-      toast('Pirmiausia nuimkite šios šeimos rūšių žymes');
-      return;
-    } else {
-      families[famKey] = new Date().toISOString();
-    }
-    save(FAMILIES_KEY, families);
-    render();
-    updateCount();
-  });
-  render();
-  f.head.append(headPin, b);
-}
-
-function makeSpecies(sp, famKey) {
+function makeSpecies(sp) {
   const b = makeRow('species');
   const names = el('span', 'names');
   names.append(el('span', 'lt', sp.lt), el('span', 'la', sp.la));
@@ -198,16 +146,17 @@ function makeSpecies(sp, famKey) {
   b.classList.toggle('seen', !!seen[sp.id]);
   b.setAttribute('aria-pressed', String(!!seen[sp.id]));
   b.addEventListener('click', () => {
-    if (families[famKey]) {
-      toast('Pažymėta visa šeima, todėl rūšių žymėti negalima');
+    hideToast();
+    if (genusTaken(genusOf(sp))) {
+      toast(`Pridėta gentis ${genusOf(sp)}, todėl jos rūšių žymėti negalima`);
       return;
     }
-    hideToast();
     if (seen[sp.id]) {
       const was = seen[sp.id];
       delete seen[sp.id];
       const restore = dropLoc(sp.id);
       toast(`Pašalinta: ${sp.lt}`, () => {
+        if (genusTaken(genusOf(sp))) return;
         seen[sp.id] = was;
         restore();
         save(SEEN_KEY, seen);
@@ -223,7 +172,7 @@ function makeSpecies(sp, famKey) {
     b.setAttribute('aria-pressed', String(!!seen[sp.id]));
     updateCount();
   });
-  rows.push({ id: sp.id, el: b, text: norm(`${sp.lt} ${sp.la}`) });
+  rows.push({ id: sp.id, genus: genusOf(sp), el: b, text: norm(`${sp.lt} ${sp.la}`) });
   return b;
 }
 
@@ -231,9 +180,13 @@ let speciesData = null;
 
 function build(data) {
   speciesData = data;
-  for (const orders of [data.main, data.extra]) {
-    for (const o of orders) for (const f of o.families) for (const sp of f.species) { knownNames.add(norm(sp.lt)); knownNames.add(norm(sp.la)); }
+  for (const o of data.main) for (const f of o.families) for (const sp of f.species) {
+    const name = genusOf(sp);
+    if (!genera.has(norm(name))) genera.set(norm(name), { name, species: [] });
+    genera.get(norm(name)).species.push(sp);
   }
+  // drop saved entries that are not genera of the list (typed before this rule)
+  custom.items = custom.items.filter((i) => genera.has(norm(i.name)));
   const sections = [
     { prefix: 'm', orders: data.main, divider: false },
     { prefix: 'x', orders: data.extra, divider: true },
@@ -246,8 +199,7 @@ function build(data) {
       for (const fam of order.families) {
         const famKey = `${sec.prefix}:${order.name}:${fam.name}`;
         const f = makeGroup('family', famKey, fam.name);
-        const frows = fam.species.map((sp) => makeSpecies(sp, famKey));
-        if (sec.prefix === 'm') makeFamilyCheck(f, famKey, frows); // extra block: species only
+        const frows = fam.species.map((sp) => makeSpecies(sp));
         f.body.append(...frows);
         o.body.append(f.wrap);
         groups.push({ wrap: f.wrap, parent: o.wrap, rows: frows });
@@ -265,17 +217,18 @@ function plural(n, one, few, many) {
 }
 const speciesWord = (n) => plural(n, 'Rūšis', 'Rūšys', 'Rūšių');
 
-const checkedTotal = () => Object.keys(seen).length + Object.keys(families).length + custom.items.length;
+const checkedTotal = () => Object.keys(seen).length + custom.items.length;
 
 function updateCount() {
   const total = checkedTotal();
   countEl.textContent = total;
   countLabelEl.textContent = speciesWord(total);
+  lockRows();
   refreshEmpty();
   updateSendInfo();
 }
 
-// Tapping the counter shows only the ticked species (and ticked Šeimos).
+// Tapping the counter shows only the ticked species.
 let onlyChecked = false;
 let mainScroll = 0;
 const countBtn = document.getElementById('countBtn');
@@ -299,9 +252,7 @@ function refreshEmpty() {
   const nothingChecked = onlyChecked && searchEl.value.trim() === '' && checkedTotal() === 0;
   emptyEl.textContent = nothingChecked ? 'Dar nieko nepažymėta. Grįžkite prie sąrašo ir pažymėkite pastebėtus paukščius.' : 'Nieko nerasta';
   emptyBoxEl.hidden = !(searchEmpty || nothingChecked);
-  const q = searchEl.value.replace(/\s+/g, ' ').trim();
-  emptyAddEl.hidden = !(searchEmpty && !nothingChecked && q);
-  emptyAddEl.textContent = `Pridėti „${q}“ kaip savo rūšį`;
+  emptyAddEl.hidden = true;
 }
 
 function applySearch() {
@@ -341,17 +292,14 @@ teamEl.addEventListener('keydown', (e) => {
 
 function updateSendInfo() {
   const ns = Object.keys(seen).length;
-  const nf = Object.keys(families).length;
   const nc = custom.items.length;
   let text = `${ns} ${speciesWord(ns).toLowerCase()}`;
-  if (nf) text += ` · ${nf} ${plural(nf, 'šeima', 'šeimos', 'šeimų')}`;
-  if (nc) text += ` · ${nc} ${plural(nc, 'pridėta', 'pridėtos', 'pridėtų')}`;
+  if (nc) text += ` · ${nc} ${plural(nc, 'gentis', 'gentys', 'genčių')}`;
   sendInfoEl.textContent = text;
   if (typeof renderExportInfo === 'function') renderExportInfo();
 }
 
-// ---- Teams' own species (shown at the top of the "Tikrinti sąrašą" list) ----
-const knownNames = new Set(); // normalised Lithuanian and Latin names from the Excel list
+// ---- Teams' own genera (shown at the top of the "Tikrinti sąrašą" list) ----
 const customNameEl = document.getElementById('customName');
 
 function renderCustom() {
@@ -359,7 +307,7 @@ function renderCustom() {
     const b = makeRow('species seen custom');
     const names = el('span', 'names');
     const lt = el('span', 'lt', item.name);
-    lt.append(el('span', 'tag', 'Pridėta'));
+    lt.append(el('span', 'tag', 'Gentis'));
     names.append(lt);
     b.append(names, makePin(item.id, item.name), el('span', 'check'));
     b.addEventListener('click', () => {
@@ -372,7 +320,8 @@ function renderCustom() {
       renderCustom();
       updateCount();
       toast(`Pašalinta: ${item.name}`, () => {
-        custom.items.splice(Math.min(idx, custom.items.length), 0, item);
+        if (genusHasSeen(item.name) || genusTaken(item.name)) return;
+      custom.items.splice(Math.min(idx, custom.items.length), 0, item);
         restore();
         save(CUSTOM_KEY, custom);
         renderCustom();
@@ -383,29 +332,51 @@ function renderCustom() {
   }));
 }
 
+// Genus = first word of the Latin name. A team's genus locks all its species, and the other way round.
+const genera = new Map();   // normalised name -> { name, species: [] }   (main list only)
+const genusOf = (sp) => sp.la.trim().split(/\s+/)[0];
+const genusTaken = (genus) => custom.items.some((i) => i.name === genus);
+const genusHasSeen = (genus) => rows.some((r) => r.genus === genus && seen[r.id]);
+const lockRows = () => rows.forEach((r) => r.el.classList.toggle('locked', genusTaken(r.genus)));
+const genusListEl = document.getElementById('genusList');
+
+function renderSuggestions() {
+  const q = norm(customNameEl.value.trim());
+  const hits = !q ? [] : [...genera.entries()]
+    .filter(([key, g]) => key.startsWith(q) || g.species.some((s) => norm(s.lt).includes(q) || norm(s.la).includes(q)))
+    .slice(0, 8);
+  genusListEl.replaceChildren(...hits.map(([, g]) => {
+    const b = el('button', 'genus-option');
+    b.type = 'button';
+    const blocked = genusTaken(g.name) || genusHasSeen(g.name);
+    b.classList.toggle('blocked', blocked);
+    const names = g.species.slice(0, 3).map((s) => s.lt.trim()).join(', ') + (g.species.length > 3 ? '…' : '');
+    b.append(el('b', '', g.name), el('span', '', genusTaken(g.name) ? 'jau pridėta' : blocked ? 'jau pažymėta šios genties rūšis' : names));
+    b.addEventListener('click', () => addCustom(g.name));
+    return b;
+  }));
+  if (q && !hits.length) genusListEl.append(el('p', 'genus-none', 'Tokios genties sąraše nėra'));
+}
+customNameEl.addEventListener('input', renderSuggestions);
+
 function addCustom(raw = customNameEl.value) {
   hideToast();
-  let name = raw.replace(/\s+/g, ' ').trim().slice(0, 60);
-  if (!name) { toast('Įveskite rūšies pavadinimą'); return; }
-  name = name.charAt(0).toLocaleUpperCase('lt') + name.slice(1);
-  const n = norm(name);
-  if (custom.items.some((i) => norm(i.name) === n)) { toast('Ši rūšis jau pridėta'); return; }
-  if (knownNames.has(n)) { toast('Tokia rūšis jau yra sąraše – pažymėkite ją sąraše'); return; }
-  custom.items.unshift({ id: `U${custom.next++}`, name, addedAt: new Date().toISOString() });
+  const g = genera.get(norm(raw.trim()));
+  if (!raw.trim()) { toast('Įveskite genties pavadinimą'); return; }
+  if (!g) { toast('Pasirinkite gentį iš sąrašo'); return; }
+  if (genusTaken(g.name)) { toast('Ši gentis jau pridėta'); return; }
+  if (genusHasSeen(g.name)) { toast(`Pirmiausia nuimkite ${g.name} genties rūšių žymes`); return; }
+  custom.items.unshift({ id: `U${custom.next++}`, name: g.name, addedAt: new Date().toISOString() });
   save(CUSTOM_KEY, custom);
   customNameEl.value = '';
   customNameEl.blur();
+  renderSuggestions();
   renderCustom();
   updateCount();
-  toast(`Pridėta: ${name}`);
+  toast(`Pridėta gentis: ${g.name}`);
 }
 
 document.getElementById('addCustomBtn').addEventListener('click', () => addCustom());
-emptyAddEl.addEventListener('click', () => {
-  const q = searchEl.value;
-  addCustom(q);
-  if (custom.items.some((i) => norm(i.name) === norm(q.replace(/\s+/g, ' ').trim()))) { searchEl.value = ''; applySearch(); }
-});
 customNameEl.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); addCustom(); }
 });
@@ -419,23 +390,20 @@ function pad(n) { return String(n).padStart(2, '0'); }
 
 function buildExport(team, now) {
   const jsonSpecies = [];
-  const jsonFamilies = [];
   const lines = [];
   const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
   const nSeen = Object.keys(seen).length;
-  const nFam = Object.keys(families).length;
   const where = (key) => (locs[key] ? ` – X ${locs[key].x}, Y ${locs[key].y}` : ' – vieta nepažymėta');
   const items = [...custom.items].sort((a, b) => a.addedAt.localeCompare(b.addedAt));
   const nCus = items.length;
-  const total = nSeen + nFam + nCus;
+  const total = nSeen + nCus;
   const parts = [`${nSeen} ${speciesWord(nSeen).toLowerCase()}`];
-  if (nFam) parts.push(`${nFam} ${plural(nFam, 'šeima', 'šeimos', 'šeimų')}`);
-  if (nCus) parts.push(`${nCus} ${plural(nCus, 'pridėta', 'pridėtos', 'pridėtų')}`);
+  if (nCus) parts.push(`${nCus} ${plural(nCus, 'gentis', 'gentys', 'genčių')}`);
   const detail = parts.length > 1 ? ` (${parts.slice(0, -1).join(', ')} ir ${parts[parts.length - 1]})` : '';
   lines.push(`Komanda: ${team}`, `Data: ${stamp}`, `Iš viso: ${total} ${speciesWord(total).toLowerCase()}${detail}`, '');
   if (nCus) {
-    lines.push('PRIDĖTOS RŪŠYS (komandos įrašytos)');
-    for (const it of items) lines.push(`  ${it.id}. ${it.name} – pridėta komandos${where(it.id)}`);
+    lines.push('PRIDĖTOS GENTYS (komandos įrašytos)');
+    for (const it of items) lines.push(`  ${it.id}. ${it.name} – gentis${where(it.id)}`);
     lines.push('');
   }
 
@@ -446,27 +414,20 @@ function buildExport(team, now) {
     for (const order of blk.orders) {
       let orderLine = false;
       for (const fam of order.families) {
-        const famKey = `${blk.prefix}:${order.name}:${fam.name}`;
-        const famOn = !!families[famKey];
         const sps = fam.species.filter((sp) => seen[sp.id]);
-        if (!famOn && !sps.length) continue;
+        if (!sps.length) continue;
         if (blk.title && !titled) { lines.push(blk.title, ''); titled = true; }
         if (!orderLine) { lines.push(order.name); orderLine = true; }
-        if (famOn) {
-          jsonFamilies.push({ key: famKey, seenAt: families[famKey], ...locs[famKey] });
-          lines.push(`  ${fam.name} – pažymėta visa šeima${where(famKey)}`);
-        } else {
-          lines.push(`  ${fam.name}`);
-          for (const sp of sps) {
-            jsonSpecies.push({ id: sp.id, seenAt: seen[sp.id], ...locs[sp.id] });
-            lines.push(`    ${sp.id}. ${sp.lt} (${sp.la})${where(sp.id)}`);
-          }
+        lines.push(`  ${fam.name}`);
+        for (const sp of sps) {
+          jsonSpecies.push({ id: sp.id, seenAt: seen[sp.id], ...locs[sp.id] });
+          lines.push(`    ${sp.id}. ${sp.lt} (${sp.la})${where(sp.id)}`);
         }
       }
       if (orderLine) lines.push('');
     }
   }
-  const json = { version: 1, teamName: team, exportedAt: now.toISOString(), species: jsonSpecies, families: jsonFamilies,
+  const json = { version: 1, teamName: team, exportedAt: now.toISOString(), species: jsonSpecies, families: [],
     custom: items.map((it) => ({ id: it.id, name: it.name, seenAt: it.addedAt, ...locs[it.id] })) };
   return { json, text: lines.join('\r\n') };
 }
@@ -500,7 +461,7 @@ function download({ blob, fileName }) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-const checkedKeys = () => [...Object.keys(seen), ...Object.keys(families), ...custom.items.map((i) => i.id)];
+const checkedKeys = () => [...Object.keys(seen), ...custom.items.map((i) => i.id)];
 const locSignature = () => checkedKeys().map((k) => (locs[k] ? `${k}:${locs[k].x},${locs[k].y}` : k)).sort().join(';');
 
 const exportInfoEl = document.getElementById('exportInfo');
@@ -541,9 +502,6 @@ fetch('data/species.json')
   .then((r) => r.json())
   .then((data) => {
     build(data);
-    // forget ticks of families that are no longer in the list (e.g. one that was divided into groups)
-    const known = new Set(data.main.flatMap((o) => o.families.map((f) => `m:${o.name}:${f.name}`)));
-    for (const k of Object.keys(families)) if (!known.has(k)) delete families[k];
     renderCustom();
     updateCount();
     applySearch();
