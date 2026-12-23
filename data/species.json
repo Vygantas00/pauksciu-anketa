@@ -5,7 +5,7 @@
    "extra": false,
    "families": [
     {
-     "name": "Anatidae",
+     "name": "Anatidae – gulbės",
      "species": [
       {
        "id": "1",
@@ -21,7 +21,12 @@
        "id": "3",
        "lt": "Gulbė giesmininkė",
        "la": "Cygnus cygnus"
-      },
+      }
+     ]
+    },
+    {
+     "name": "Anatidae – žąsys",
+     "species": [
       {
        "id": "4",
        "lt": "Paprastoji berniklė",
@@ -71,7 +76,12 @@
        "id": "13",
        "lt": "Želmeninė žąsis",
        "la": "Anser fabalis"
-      },
+      }
+     ]
+    },
+    {
+     "name": "Anatidae – antys",
+     "species": [
       {
        "id": "14",
        "lt": "Mandarininė antis",
@@ -784,7 +794,7 @@
      ]
     },
     {
-     "name": "Laridae",
+     "name": "Laridae – žuvėdros",
      "species": [
       {
        "id": "128",
@@ -825,7 +835,12 @@
        "id": "135",
        "lt": "Upinė žuvėdra",
        "la": "Sterna hirundo"
-      },
+      }
+     ]
+    },
+    {
+     "name": "Laridae – kirai",
+     "species": [
       {
        "id": "136",
        "lt": "Mažasis kiras",
@@ -2219,7 +2234,7 @@
      ]
     },
     {
-     "name": "Motacillidae",
+     "name": "Motacillidae – kielės",
      "species": [
       {
        "id": "351",
@@ -2240,7 +2255,12 @@
        "id": "354",
        "lt": "Baltoji kielė",
        "la": "Motacilla alba"
-      },
+      }
+     ]
+    },
+    {
+     "name": "Motacillidae – kalviukai",
+     "species": [
       {
        "id": "355",
        "lt": "Dirvoninis kalviukas",

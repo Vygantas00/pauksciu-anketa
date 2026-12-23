@@ -146,7 +146,7 @@ function makeFamilyCheck(f, famKey, frows) {
   const b = el('button', 'fam-check');
   b.type = 'button';
   b.append(el('span', 'check'));
-  b.prepend(el('span', 'fam-caption', 'Visa šeima'));
+  b.prepend(el('span', 'fam-caption', famKey.includes(' – ') ? 'Visa grupė' : 'Visa šeima'));
   b.setAttribute('aria-label', `Pažymėti visą šeimą: ${f.wrap.querySelector('.group-title').textContent}`);
   // Row shown only in the "checked only" view so a ticked Šeima appears there too.
   const famName = f.wrap.querySelector('.group-title').textContent;
@@ -541,6 +541,9 @@ fetch('data/species.json')
   .then((r) => r.json())
   .then((data) => {
     build(data);
+    // forget ticks of families that are no longer in the list (e.g. one that was divided into groups)
+    const known = new Set(data.main.flatMap((o) => o.families.map((f) => `m:${o.name}:${f.name}`)));
+    for (const k of Object.keys(families)) if (!known.has(k)) delete families[k];
     renderCustom();
     updateCount();
     applySearch();
