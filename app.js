@@ -11,9 +11,38 @@ const LOC_KEY = 'birds.loc.v1';               // { speciesId | ownGenusId: { lat
 const load = (key) => {
   try { return JSON.parse(localStorage.getItem(key)) || {}; } catch (e) { return {}; }
 };
-const save = (key, value) => {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage unavailable */ }
-};
+
+// The installed app and a browser tab share this storage, but each keeps its own copy in memory.
+// `known` is what this copy last read or wrote; if storage holds something else, another copy changed it.
+const DATA_KEYS = [SEEN_KEY, LOC_KEY, CUSTOM_KEY, TEAM_KEY];
+const raw = (key) => { try { return localStorage.getItem(key); } catch (e) { return null; } };
+const known = Object.fromEntries(DATA_KEYS.map((k) => [k, raw(k)]));
+const unsaved = new Map();   // writes the phone refused (storage full or blocked); retried with every later save
+let reloading = false;
+function reloadIfChangedElsewhere() {
+  if (!reloading && !unsaved.size && DATA_KEYS.some((k) => raw(k) !== known[k])) {
+    reloading = true;
+    location.reload();
+  }
+  return reloading;
+}
+window.addEventListener('storage', reloadIfChangedElsewhere);
+window.addEventListener('pageshow', reloadIfChangedElsewhere);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) reloadIfChangedElsewhere(); });
+
+function save(key, value) {
+  if (reloadIfChangedElsewhere()) return;     // never overwrite newer data with this older copy
+  unsaved.set(key, value);
+  for (const [k, v] of unsaved) {
+    try {
+      const text = JSON.stringify(v);
+      localStorage.setItem(k, text);
+      known[k] = text;
+      unsaved.delete(k);
+    } catch (e) { /* stays in unsaved, the warning below is shown */ }
+  }
+  document.getElementById('saveWarn').hidden = unsaved.size === 0;
+}
 
 const seen = load(SEEN_KEY);
 const collapsed = load(COLLAPSED_KEY);
@@ -21,6 +50,7 @@ const locs = load(LOC_KEY);
 const custom = load(CUSTOM_KEY);   // genera the teams typed in themselves
 if (!Array.isArray(custom.items)) custom.items = [];
 if (!custom.next) custom.next = 1 + custom.items.length;
+try { localStorage.setItem('birds.test', '1'); localStorage.removeItem('birds.test'); } catch (e) { save(COLLAPSED_KEY, collapsed); }   // warns right away
 
 const toastEl = document.getElementById('toast');
 const listEl = document.getElementById('list');
@@ -72,6 +102,9 @@ function paintPin(b, key) {
   b.classList.toggle('has-loc', !!locs[key]);
   b.setAttribute('aria-label', locs[key] ? 'Vieta pažymėta. Keisti' : 'Vieta nepažymėta. Pažymėti žemėlapyje');
 }
+function repaintPins(key) {
+  document.querySelectorAll('.pin').forEach((p) => { if (p.dataset.key === key) paintPin(p, key); });
+}
 function makePin(key, title) {
   const b = el('button', 'pin');
   b.type = 'button';
@@ -83,7 +116,7 @@ function makePin(key, title) {
     MapPicker.open({ title, point: locs[key], save: (spot) => {
       locs[key] = spot;
       save(LOC_KEY, locs);
-      document.querySelectorAll('.pin').forEach((p) => { if (p.dataset.key === key) paintPin(p, key); });
+      repaintPins(key);
       renderExportInfo();
       toast(`Vieta išsaugota: ${title}`);
     } });
@@ -96,9 +129,10 @@ function dropLoc(key) {
   const was = locs[key];
   delete locs[key];
   save(LOC_KEY, locs);
+  repaintPins(key);
   return () => {
     if (was) { locs[key] = was; save(LOC_KEY, locs); }
-    document.querySelectorAll('.pin').forEach((p) => { if (p.dataset.key === key) paintPin(p, key); });
+    repaintPins(key);
   };
 }
 
@@ -432,10 +466,17 @@ function buildExport(team, now) {
   return { json, text: lines.join('\r\n') };
 }
 
-function makeExportFile() {
+// The team name if there is something to export, otherwise says what is missing.
+function exportTeam() {
   const team = safeName(teamEl.value);
   if (!team) { toast('Įveskite komandos pavadinimą'); teamEl.focus(); return null; }
   if (checkedTotal() === 0) { toast('Nieko nepažymėta'); return null; }
+  return team;
+}
+
+function makeExportFile() {
+  const team = exportTeam();
+  if (!team) return null;
   const now = new Date();
   const { json, text } = buildExport(team, now);
   const enc = new TextEncoder();
@@ -458,7 +499,7 @@ function download({ blob, fileName }) {
   document.body.append(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  setTimeout(() => URL.revokeObjectURL(url), 600000);   // the phone may ask first; keep the file available meanwhile
 }
 
 const checkedKeys = () => [...Object.keys(seen), ...custom.items.map((i) => i.id)];
@@ -471,7 +512,7 @@ function renderExportInfo() {
   const d = new Date(last.at);
   const stale = checkedTotal() !== last.total || last.sig !== locSignature();
   exportInfoEl.textContent = `Atsisiųsta ${pad(d.getHours())}:${pad(d.getMinutes())} (${last.total} ${speciesWord(last.total).toLowerCase()})`
-    + (stale ? ' – po to sąrašas keitėsi, atsisiųskite iš naujo.' : `. Failas „${last.fileName}“ yra telefono Atsisiuntimuose – nusiųskite jį organizatoriui.`);
+    + (stale ? ' – po to sąrašas keitėsi, atsisiųskite iš naujo.' : `. Patikrinkite, ar failas „${last.fileName}“ yra telefono Atsisiuntimuose, ir nusiųskite jį organizatoriui.`);
   exportInfoEl.classList.toggle('stale', stale);
 }
 
@@ -484,12 +525,64 @@ document.getElementById('downloadBtn').addEventListener('click', () => {
   download(file);
   save(EXPORT_KEY, { at: new Date().toISOString(), total: checkedTotal(), fileName: file.fileName, sig: locSignature() });
   renderExportInfo();
-  toast(`Failas išsaugotas: ${file.fileName}. Dabar nusiųskite jį organizatoriui.`);
+  toast(`Failas paruoštas: ${file.fileName}. Patikrinkite, ar jis atsirado Atsisiuntimuose.`);
+});
+
+// Backup way out when a phone or in-app browser does not save files: the same data as text.
+// The organiser pastes it on the Duomenys page.
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* older browser or not allowed */ }
+  const area = el('textarea');
+  area.value = text;
+  area.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+  document.body.append(area);
+  area.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { /* not supported */ }
+  area.remove();
+  return ok;
+}
+document.getElementById('copyBtn').addEventListener('click', async () => {
+  const team = exportTeam();
+  if (!team) return;
+  const ok = await copyText(JSON.stringify(buildExport(team, new Date()).json));
+  toast(ok ? 'Duomenys nukopijuoti. Įklijuokite juos į žinutę organizatoriui.' : 'Nepavyko nukopijuoti');
 });
 
 // Offline support: the service worker caches the app after the first visit.
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+// The line above the list tells the team whether that has finished.
+const offlineEl = document.getElementById('offlineInfo');
+function offlineStatus(state) {
+  offlineEl.className = `offline-info ${state}`;
+  offlineEl.textContent = {
+    wait: 'Ruošiama darbui be interneto… Neuždarykite programos.',
+    ready: '✓ Paruošta darbui be interneto',
+    failed: 'Dar neparuošta darbui be interneto. Prisijunkite prie interneto ir atidarykite programą iš naujo.',
+    none: 'Ši naršyklė neveiks be interneto. Atidarykite nuorodą per „Chrome“ arba „Safari“.',
+  }[state];
+}
+async function prepareOffline() {
+  offlineStatus('wait');
+  try {
+    // with no signal register() may fail although an earlier visit already saved everything
+    const reg = await navigator.serviceWorker.register('sw.js').catch(() => navigator.serviceWorker.getRegistration());
+    if (!reg) throw new Error('not registered');
+    if (!reg.active) {
+      const worker = reg.installing || reg.waiting;
+      await new Promise((done, fail) => {
+        const check = () => { if (worker.state === 'activated') done(); if (worker.state === 'redundant') fail(new Error('install failed')); };
+        worker.addEventListener('statechange', check);
+        check();
+      });
+    }
+    // the phone can clear saved files on its own, so look for the largest one
+    offlineStatus(await caches.match(new URL('data/map.json', location.href).href) ? 'ready' : 'failed');
+  } catch (e) { offlineStatus('failed'); }
+}
+if (!('serviceWorker' in navigator)) offlineStatus('none');
+else {
+  window.addEventListener('load', prepareOffline);
+  window.addEventListener('online', () => { if (offlineEl.classList.contains('failed')) prepareOffline(); });
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 }
 

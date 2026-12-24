@@ -14,6 +14,7 @@
 </head>
 <body>
   <header class="top">
+    <p id="saveWarn" class="save-warn" role="alert" hidden>Duomenys neišsaugomi! Neuždarykite programos ir atsisiųskite failą.</p>
     <div class="top-row">
       <div class="count"><span id="count">0</span> <span class="count-label">Rūšių</span></div>
       <button id="countBtn" class="review-btn" type="button" aria-pressed="false">Tikrinti sąrašą</button>
@@ -28,6 +29,7 @@
       </div>
       <p id="sendInfo" class="send-info"></p>
       <p id="exportInfo" class="export-info" role="status"></p>
+      <button id="copyBtn" class="copy-btn" type="button">Failas neatsirado? Kopijuoti duomenis</button>
       <div class="add-row">
         <input id="customName" type="text" placeholder="Pridėti gentį (pvz., Larus)" maxlength="60" autocomplete="off" aria-label="Pridėti gentį">
         <button id="addCustomBtn" class="add-btn" type="button">Pridėti</button>
@@ -35,6 +37,7 @@
       <div id="genusList" class="genus-list"></div>
     </div>
   </header>
+  <p id="offlineInfo" class="offline-info" role="status"></p>
   <div id="customList" class="custom-list"></div>
   <main id="list"></main>
   <div id="emptyBox" class="empty" hidden>

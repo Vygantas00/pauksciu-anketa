@@ -492,6 +492,13 @@ body.map-open { overflow: hidden; }
 .genus-option.blocked { opacity: .45; }
 .genus-none { margin: 4px 0; color: var(--muted); font: 14px var(--sans); }
 
+/* Storage and offline status */
+.save-warn { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: #a3300f; color: #fff; font: 600 15px/1.35 var(--sans); }
+.offline-info { margin: 0; padding: 10px 32px; font: 13px/1.35 var(--sans); color: var(--muted); }
+.offline-info.failed, .offline-info.none { background: #fff3e0; color: #8a3f08; font-weight: 600; }
+.checked-mode .offline-info { display: none; }
+.copy-btn { display: block; min-height: 44px; margin: 0 auto -8px; padding: 8px 12px; border: 0; background: none; color: var(--accent); font: 14px var(--sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
 /* Touch and keyboard feedback */
 .review-btn, .send-btn, .add-btn, #mapBox button { transition: transform .12s ease-out, background-color .15s ease-out; }
 .review-btn:active, .send-btn:active, .add-btn:active, #mapBox button:active { transform: scale(.97); }

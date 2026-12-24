@@ -23,6 +23,10 @@ Replace the changed files in the repository (Add file → Upload files → overw
 3. Tick a few birds, close the app completely, reopen: ticks are still there.
 4. Tikrinti sąrašą → enter a team name → **Atsisiųsti** saves the ZIP (folder with the .json and .txt) to Downloads. Teams then send that file themselves (WhatsApp, e-mail, USB).
 
+The line above the list shows **✓ Paruošta darbui be interneto** once everything is saved for offline use; teams should wait for it before leaving. On iPhone, add the app to the home screen first and tick only there (Safari keeps a separate list).
+
+If no file appears after **Atsisiųsti**, **Kopijuoti duomenis** copies the same data as text; the organiser pastes it on the Duomenys page.
+
 After **Atsisiųsti** the panel shows when the file was last downloaded and reminds teams to send it to the organiser (it warns if the list changed afterwards). The button changes to **Grįžti prie sąrašo** in this view. Untick shows an **Atšaukti** (undo) toast in both views. If a search finds nothing, a button offers to add the typed name as the team's own species.
 
 In **Tikrinti sąrašą** teams can also type in their own species ("Pridėti gentį"). They are marked "Gentis", count toward the total, and are saved in the exported `.json` under `custom` (ids U1, U2, …) and in the `.txt` under "PRIDĖTOS GENTYS".
