@@ -1,11 +1,13 @@
 # Paukščių stebėjimo anketa – phone app
 
+**Note:** whole-family ticks no longer exist. Teams' own entries are genera ("Pridėti gentį"), not new species; older mentions of families below no longer apply.
+
 Offline web app (PWA). Teams open the link once with internet, tap **Install / Add to Home screen**, and from then on it works with no signal.
 
 ## Publish on GitHub Pages (free)
 
 1. On github.com click **New repository**. Name it e.g. `pauksciu-anketa` (plain letters, numbers and dashes, no Lithuanian letters). Set it to **Public** (Pages on private repos needs a paid plan). Create it.
-2. Click **uploading an existing file** and drag in **everything inside the `team_app` folder** (the files `index.html`, `app.js`, `styles.css`, `zip.js`, `sw.js`, `manifest.webmanifest` and the folders `data`, `fonts`, `icons`). Do not upload the folder itself, the files must be at the top level. Commit.
+2. Click **uploading an existing file** and drag in **everything inside the `team_app` folder** (the files `index.html`, `app.js`, `styles.css`, `zip.js`, `map.js`, `sw.js`, `manifest.webmanifest` and the folders `data`, `fonts`, `icons`). Do not upload the folder itself, the files must be at the top level. Commit.
 3. Repository **Settings → Pages**. Under *Build and deployment* choose **Deploy from a branch**, branch `main`, folder `/ (root)`, **Save**.
 4. After about a minute the page shows the link: `https://<your-username>.github.io/<repository-name>/`.
 5. Open it on a phone, wait a few seconds, then **⋮ → Install app / Add to Home screen**.
@@ -23,6 +25,8 @@ Replace the changed files in the repository (Add file → Upload files → overw
 
 After **Atsisiųsti** the panel shows when the file was last downloaded and reminds teams to send it to the organiser (it warns if the list changed afterwards). The button changes to **Grįžti prie sąrašo** in this view. Untick shows an **Atšaukti** (undo) toast in both views. If a search finds nothing, a button offers to add the typed name as the team's own species.
 
-In **Tikrinti sąrašą** teams can also type in their own species ("Pridėti savo rūšį"). They are marked "Pridėta", count toward the total, and are saved in the exported `.json` under `custom` (ids U1, U2, …) and in the `.txt` under "PRIDĖTOS RŪŠYS".
+In **Tikrinti sąrašą** teams can also type in their own species ("Pridėti gentį"). They are marked "Gentis", count toward the total, and are saved in the exported `.json` under `custom` (ids U1, U2, …) and in the `.txt` under "PRIDĖTOS GENTYS".
+
+**Locations:** every ticked bird, family and own species has a pin next to the tick (orange "?" = not marked, green = marked). It opens an offline map (`data/map.json`, © OpenStreetMap contributors) of the competition area; teams tap the spot and press **Naudoti šią vietą**. **Rasti mane** uses the phone's GPS (needs the https address). Spots outside the area only give a warning. The export holds LKS-94 coordinates (X = north, Y = east); **Atsisiųsti** warns if some are missing. The map is rebuilt with `scripts/make_map.py`.
 
 Tick data lives in the browser on that phone. Clearing browser/site data erases it, so ask teams not to do that and to use **Atsisiųsti** as a backup during the day.
