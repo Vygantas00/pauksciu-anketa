@@ -13,7 +13,7 @@ const MapPicker = (() => {
     <div class="map-credit">© OpenStreetMap bendraautoriai</div>`;
   document.body.append(box);
   const cv = box.querySelector('canvas'), ctx = cv.getContext('2d'), $ = (id) => document.getElementById(id);
-  let D, kx, ky = 111320, W, H, cells, view, pin = null, draft = null, me = null, frame = 0, onSave, loading;
+  let D, kx, ky = 111320, W, H, cells, view, pin = null, draft = null, me = null, frame = 0, onSave, loading, last = null, closing = false;
 
   // WGS84 -> LKS-94 (EPSG:3346)
   function lks(lat, lon) {
@@ -102,7 +102,7 @@ const MapPicker = (() => {
       used.push(box); ctx.strokeText(name, px, py); ctx.fillText(name, px, py);
     }
     if (me) { const [px,py] = scr(...toWorld(me.lat, me.lon)); ctx.beginPath(); ctx.arc(px,py,8,0,7); ctx.fillStyle = '#1769e0'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.fill(); ctx.stroke(); }
-    for (const [spot, colour] of [[draft ? null : pin, '#2e7d32'], [draft, '#d3302f']]) if (spot) { const [px,py] = scr(...toWorld(spot.lat, spot.lon)); ctx.beginPath(); ctx.moveTo(px,py);
+    for (const [spot, colour] of [[offersLast() ? last : null, '#8a8677'], [draft ? null : pin, '#2e7d32'], [draft, '#d3302f']]) if (spot) { const [px,py] = scr(...toWorld(spot.lat, spot.lon)); ctx.beginPath(); ctx.moveTo(px,py);
       ctx.bezierCurveTo(px-6,py-10,px-13,py-17,px-13,py-25); ctx.arc(px,py-25,13,Math.PI,0); ctx.bezierCurveTo(px+13,py-17,px+6,py-10,px,py);
       ctx.fillStyle = colour; ctx.strokeStyle = '#222'; ctx.lineWidth = 2; ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.arc(px,py-25,5,0,7); ctx.fillStyle = '#fff'; ctx.fill(); }
@@ -150,9 +150,21 @@ const MapPicker = (() => {
 
   const save = () => {};   // the view is stored only when a spot is saved
 
+  // With nothing chosen yet, the main button offers the place used for the previous bird.
+  const offersLast = () => !draft && !pin && !!last;
+  const when = (iso) => {
+    const d = new Date(iso), p = (n) => String(n).padStart(2, '0'), today = d.toDateString() === new Date().toDateString();
+    return `${today ? '' : `${p(d.getMonth() + 1)}-${p(d.getDate())} `}${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
   function panel() {
     const spot = draft || pin;
-    $('mapOk').disabled = !draft;
+    $('mapOk').disabled = !draft && !offersLast();
+    $('mapOk').textContent = offersLast() ? 'Ta pati vieta' : 'Naudoti šią vietą';
+    if (offersLast()) {
+      $('mapXy').textContent = `Paskutinė vieta: ${last.title}, ${when(last.at)}. Jei vieta kita, palieskite žemėlapį.`;
+      $('mapWarn').textContent = '';
+      return;
+    }
     if (!spot) { $('mapXy').textContent = 'Palieskite žemėlapį, kad pažymėtumėte vietą.'; $('mapWarn').textContent = ''; return; }
     const k = lks(spot.lat, spot.lon);
     $('mapXy').textContent = `${draft ? '' : '✓ Išsaugota. '}LKS-94: X ${k.x}  Y ${k.y}`;
@@ -177,10 +189,11 @@ const MapPicker = (() => {
   }
   function hide() { box.hidden = true; document.body.classList.remove('map-open'); }
   // The phone's Back button closes the map instead of leaving the app.
-  const close = () => history.back();
+  const close = () => { if (!closing) { closing = true; history.back(); } };   // a double tap must not leave the app
   addEventListener('popstate', () => { if (!box.hidden) hide(); });
 
-  function open({ title, point, save: done }) {
+  function open({ title, point, last: previous, save: done }) {
+    closing = false; last = previous && previous.x ? previous : null; $('mapOk').disabled = true;
     pin = point || null; draft = null; onSave = done;
     $('mapTitle').textContent = title; $('mapXy').textContent = 'Įkeliamas žemėlapis…'; $('mapWarn').textContent = '';
     box.hidden = false; document.body.classList.add('map-open'); history.pushState({ map: 1 }, '');
@@ -190,6 +203,8 @@ const MapPicker = (() => {
   $('mapIn').onclick = () => zoom(1.6); $('mapOut').onclick = () => zoom(1/1.6);
   $('mapClose').onclick = close; $('mapCancel').onclick = close;
   $('mapOk').onclick = () => {
+    if (closing) return;
+    if (offersLast()) { onSave({ lat: last.lat, lon: last.lon, x: last.x, y: last.y }); close(); return; }
     if (!draft) return;
     try { localStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch (e) { /* storage unavailable */ }
     const k = lks(draft.lat, draft.lon);

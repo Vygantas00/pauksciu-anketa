@@ -275,8 +275,8 @@ main { padding-bottom: 60px; }
 .toast {
   position: fixed;
   left: 24px; right: 24px;
-  top: 50%;
-  transform: translateY(-50%);
+  bottom: calc(82px + env(safe-area-inset-bottom));   /* above the scroll-to-top button */
+  pointer-events: none;                               /* taps go through to the birds underneath */
   padding: 12px 16px;
   border-radius: 10px;
   background: var(--ink);
@@ -295,7 +295,9 @@ main { padding-bottom: 60px; }
 .fam-row { display: none; }
 .only-checked .group-head, .only-checked .section-title { display: none; }
 .only-checked .group-body { display: block !important; }
-.only-checked .species:not(.seen) { display: none; }
+.only-checked .species:not(.seen):not(.removed) { display: none; }
+.only-checked .row-undo { right: 60px; }
+.only-missing .species.has-place { display: none; }
 .only-checked .species { padding-left: 20px; padding-right: 20px; }
 .only-checked .family.ticked .fam-row {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -310,8 +312,20 @@ main { padding-bottom: 60px; }
 }
 .searching .fam-row { display: none !important; }
 
+.checked-mode .toast { bottom: auto; top: calc(16px + env(safe-area-inset-top)); }   /* clear of the keyboard */
 .toast-text { flex: 1; }
+
+/* "Atšaukti" inside the row of a bird that was just unticked */
+.row-undo { display: none; position: absolute; right: 72px; top: 50%; transform: translateY(-50%); padding: 8px 12px; border-radius: 10px; background: var(--tint); color: var(--accent); font: 600 15px/1.2 var(--sans); }
+.species.removed { position: relative; }
+.species.removed .row-undo { display: block; }
+.species.removed .pin { display: block; visibility: hidden; }   /* keeps its space, so the row height never changes under the finger */
+.species.removed .lt { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+.pin.just-saved { animation: pin-saved .5s ease-out; }
+@keyframes pin-saved { 40% { transform: scale(1.35); } }
+
 .toast-undo {
+  pointer-events: auto;
   flex: none;
   border: 0;
   background: none;
@@ -494,9 +508,17 @@ body.map-open { overflow: hidden; }
 
 /* Storage and offline status */
 .save-warn { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: #a3300f; color: #fff; font: 600 15px/1.35 var(--sans); }
-.offline-info { margin: 0; padding: 10px 32px; font: 13px/1.35 var(--sans); color: var(--muted); }
-.offline-info.failed, .offline-info.none { background: #fff3e0; color: #8a3f08; font-weight: 600; }
-.checked-mode .offline-info { display: none; }
+.info-line { display: flex; align-items: center; gap: 12px; padding: 0 32px; }
+.help-btn { flex: none; min-height: 44px; margin-left: auto; padding: 8px 0; border: 0; background: none; color: var(--accent); font: 14px var(--sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.offline-info { margin: 0; padding: 0; font: 13px/1.35 var(--sans); color: var(--muted); }
+.offline-info.failed, .offline-info.none { margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: #fff3e0; color: #8a3f08; font-weight: 600; }
+.checked-mode .info-line, .checked-mode .intro, .intro.away { display: none; }
+.intro { margin: 0 32px 16px; padding: 16px; border-radius: 14px; background: var(--tint); font: 16px/1.4 var(--sans); }
+.intro ol { margin: 0 0 14px; padding-left: 22px; }
+.intro li + li { margin-top: 8px; }
+.intro li::marker { color: var(--accent); font-weight: 600; }
+.intro .add-btn { min-height: 44px; background: var(--accent); color: #fff; }
+.miss-btn { display: block; min-height: 44px; margin: 8px auto 0; padding: 8px 16px; border: 1px solid #d2691e; border-radius: 10px; background: #fff3e0; color: #8a3f08; font: 600 15px/1.2 var(--sans); cursor: pointer; }
 .copy-btn { display: block; min-height: 44px; margin: 0 auto -8px; padding: 8px 12px; border: 0; background: none; color: var(--accent); font: 14px var(--sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
 /* Touch and keyboard feedback */

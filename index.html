@@ -28,6 +28,7 @@
         <button id="downloadBtn" class="send-btn" type="button">Atsisiųsti</button>
       </div>
       <p id="sendInfo" class="send-info"></p>
+      <button id="missBtn" class="miss-btn" type="button" aria-pressed="false" hidden></button>
       <p id="exportInfo" class="export-info" role="status"></p>
       <button id="copyBtn" class="copy-btn" type="button">Failas neatsirado? Kopijuoti duomenis</button>
       <div class="add-row">
@@ -37,7 +38,19 @@
       <div id="genusList" class="genus-list"></div>
     </div>
   </header>
-  <p id="offlineInfo" class="offline-info" role="status"></p>
+  <div class="info-line">
+    <p id="offlineInfo" class="offline-info" role="status"></p>
+    <button id="helpBtn" class="help-btn" type="button">Kaip naudotis?</button>
+  </div>
+  <section id="intro" class="intro" aria-label="Kaip naudotis" hidden>
+    <ol>
+      <li>Pastebėję paukštį, paspauskite jo eilutę.</li>
+      <li>Paspauskite oranžinį ženklelį ir pažymėkite vietą žemėlapyje.</li>
+      <li>Pabaigoje spauskite „Tikrinti sąrašą“ ir įrašykite komandos pavadinimą.</li>
+      <li>Spauskite „Atsisiųsti“ ir nusiųskite failą organizatoriui.</li>
+    </ol>
+    <button id="introOk" class="add-btn" type="button">Supratau</button>
+  </section>
   <div id="customList" class="custom-list"></div>
   <main id="list"></main>
   <div id="emptyBox" class="empty" hidden>

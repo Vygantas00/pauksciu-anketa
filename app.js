@@ -8,6 +8,9 @@ const EXPORT_KEY = 'birds.export.v1';       // { at: ISO, total, fileName }
 
 const LOC_KEY = 'birds.loc.v1';               // { speciesId | ownGenusId: { lat, lon, x, y } }
 
+const LAST_KEY = 'birds.lastloc.v1';          // last saved place: { lat, lon, x, y, title, at }
+const INTRO_KEY = 'birds.intro.v1';           // { done: true } once the short guide was closed
+
 const load = (key) => {
   try { return JSON.parse(localStorage.getItem(key)) || {}; } catch (e) { return {}; }
 };
@@ -100,6 +103,7 @@ function toast(message, onUndo) {
 const PIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s-7.5-7.2-7.5-12.5a7.5 7.5 0 0 1 15 0C19.5 14.800 12 22 12 22z"/><text x="12" y="13.5">?</text><circle cx="12" cy="9.5" r="2.8"/></svg>';
 function paintPin(b, key) {
   b.classList.toggle('has-loc', !!locs[key]);
+  b.closest('.species')?.classList.toggle('has-place', !!locs[key]);
   b.setAttribute('aria-label', locs[key] ? 'Vieta pažymėta. Keisti' : 'Vieta nepažymėta. Pažymėti žemėlapyje');
 }
 function repaintPins(key) {
@@ -113,12 +117,14 @@ function makePin(key, title) {
   b.addEventListener('click', (e) => {
     e.stopPropagation();
     hideToast();
-    MapPicker.open({ title, point: locs[key], save: (spot) => {
+    MapPicker.open({ title, point: locs[key], last: load(LAST_KEY), save: (spot) => {
       locs[key] = spot;
       save(LOC_KEY, locs);
       repaintPins(key);
-      renderExportInfo();
-      toast(`Vieta išsaugota: ${title}`);
+      save(LAST_KEY, { ...spot, title, at: new Date().toISOString() });
+      b.classList.add('just-saved');      // the pin itself confirms; no message over the list
+      setTimeout(() => b.classList.remove('just-saved'), 900);
+      updateSendInfo();
     } });
   });
   b.dataset.key = key;
@@ -134,6 +140,23 @@ function dropLoc(key) {
     if (was) { locs[key] = was; save(LOC_KEY, locs); }
     repaintPins(key);
   };
+}
+
+// An unticked bird offers "Atšaukti" inside its own row, so nothing covers the other birds. Until the offer ends,
+// tapping the row again brings back the original time and place. In the list it ends after 30 s; in the
+// "Tikrinti sąrašą" view it stays (rows must not jump under the finger) until the view is closed.
+const undoable = new Map();   // species id -> { row, was, restore, timer }
+function offerUndo(id, row, was, restore) {
+  row.classList.add('removed');
+  const timer = setTimeout(() => { if (!onlyChecked) endUndo(id); }, 30000);
+  undoable.set(id, { row, was, restore, timer });
+}
+function endUndo(id) {
+  const u = undoable.get(id);
+  if (!u) return;
+  clearTimeout(u.timer);
+  u.row.classList.remove('removed');
+  undoable.delete(id);
 }
 
 // A tappable row that may hold the pin button (a <button> cannot contain another).
@@ -176,7 +199,8 @@ function makeSpecies(sp) {
   const b = makeRow('species');
   const names = el('span', 'names');
   names.append(el('span', 'lt', sp.lt), el('span', 'la', sp.la));
-  b.append(names, makePin(sp.id, sp.lt), el('span', 'check'));
+  b.append(names, el('span', 'row-undo', 'Atšaukti'), makePin(sp.id, sp.lt), el('span', 'check'));
+  b.classList.toggle('has-place', !!locs[sp.id]);
   b.classList.toggle('seen', !!seen[sp.id]);
   b.setAttribute('aria-pressed', String(!!seen[sp.id]));
   b.addEventListener('click', () => {
@@ -188,16 +212,12 @@ function makeSpecies(sp) {
     if (seen[sp.id]) {
       const was = seen[sp.id];
       delete seen[sp.id];
-      const restore = dropLoc(sp.id);
-      toast(`Pašalinta: ${sp.lt}`, () => {
-        if (genusTaken(genusOf(sp))) return;
-        seen[sp.id] = was;
-        restore();
-        save(SEEN_KEY, seen);
-        b.classList.add('seen');
-        b.setAttribute('aria-pressed', 'true');
-        updateCount();
-      });
+      offerUndo(sp.id, b, was, dropLoc(sp.id));
+    } else if (undoable.has(sp.id)) {
+      const { was, restore } = undoable.get(sp.id);
+      endUndo(sp.id);
+      seen[sp.id] = was;
+      restore();
     } else {
       seen[sp.id] = new Date().toISOString();
     }
@@ -271,6 +291,8 @@ countBtn.addEventListener('click', () => {
   if (!onlyChecked) mainScroll = window.scrollY; // remember place in the full list
   if (!onlyChecked && searchEl.value) { searchEl.value = ''; applySearch(); } // search bar is hidden in this mode
   onlyChecked = !onlyChecked;
+  for (const id of [...undoable.keys()]) endUndo(id);
+  showOnlyMissing(false);
   listEl.classList.toggle('only-checked', onlyChecked);
   document.body.classList.toggle('checked-mode', onlyChecked);
   countBtn.classList.toggle('active', onlyChecked);
@@ -280,6 +302,11 @@ countBtn.addEventListener('click', () => {
   updateSendInfo();
   window.scrollTo(0, onlyChecked ? 0 : mainScroll);
 });
+
+// Short guide: shown on the first visit, later from "Kaip naudotis".
+const introEl = document.getElementById('intro');
+document.getElementById('helpBtn').addEventListener('click', () => { introEl.hidden = !introEl.hidden; window.scrollTo(0, 0); });
+document.getElementById('introOk').addEventListener('click', () => { introEl.hidden = true; save(INTRO_KEY, { done: true }); });
 
 let searchEmpty = false;
 function refreshEmpty() {
@@ -304,6 +331,7 @@ function applySearch() {
     o.hidden = q !== '' && !orderHits.has(o);
   }
   listEl.classList.toggle('searching', q !== '');
+  introEl.classList.toggle('away', q !== '');
   document.querySelectorAll('.group').forEach(applyCollapse);
   searchEmpty = q !== '' && !any;
   refreshEmpty();
@@ -324,12 +352,29 @@ teamEl.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); teamEl.blur(); }
 });
 
+// "Be vietos: 3" shows just the birds that still need a place; each one leaves the list once marked.
+const missBtn = document.getElementById('missBtn');
+let onlyMissing = false;
+function showOnlyMissing(on) {
+  onlyMissing = on;
+  document.body.classList.toggle('only-missing', on);
+  missBtn.setAttribute('aria-pressed', String(on));
+}
+function renderMissing() {
+  const n = checkedKeys().filter((k) => !locs[k]).length;
+  if (!n && onlyMissing) { showOnlyMissing(false); if (checkedTotal()) toast('Visų paukščių vietos pažymėtos'); }
+  missBtn.hidden = !n;
+  missBtn.textContent = onlyMissing ? `Be vietos liko: ${n}. Rodyti visus` : `Be vietos: ${n}. Rodyti tik juos`;
+}
+missBtn.addEventListener('click', () => { showOnlyMissing(!onlyMissing); renderMissing(); });
+
 function updateSendInfo() {
   const ns = Object.keys(seen).length;
   const nc = custom.items.length;
   let text = `${ns} ${speciesWord(ns).toLowerCase()}`;
   if (nc) text += ` · ${nc} ${plural(nc, 'gentis', 'gentys', 'genčių')}`;
   sendInfoEl.textContent = text;
+  renderMissing();
   if (typeof renderExportInfo === 'function') renderExportInfo();
 }
 
@@ -344,6 +389,7 @@ function renderCustom() {
     lt.append(el('span', 'tag', 'Gentis'));
     names.append(lt);
     b.append(names, makePin(item.id, item.name), el('span', 'check'));
+    b.classList.toggle('has-place', !!locs[item.id]);
     b.addEventListener('click', () => {
       hideToast();
       const idx = custom.items.indexOf(item);
@@ -519,7 +565,11 @@ function renderExportInfo() {
 document.getElementById('downloadBtn').addEventListener('click', () => {
   const missing = checkedKeys().filter((k) => !locs[k]).length;
   if (safeName(teamEl.value) && missing
-    && !window.confirm(`Be pažymėtos vietos: ${missing}. Ar vis tiek atsisiųsti?`)) return;
+    && !window.confirm(`Be pažymėtos vietos: ${missing}. Ar vis tiek atsisiųsti?\n\nPaspaudę „Atšaukti“ matysite tik tuos paukščius.`)) {
+    showOnlyMissing(true);
+    renderMissing();
+    return;
+  }
   const file = makeExportFile();
   if (!file) return;
   download(file);
@@ -598,4 +648,5 @@ fetch('data/species.json')
     renderCustom();
     updateCount();
     applySearch();
+    introEl.hidden = !!load(INTRO_KEY).done || checkedTotal() > 0;
   });
